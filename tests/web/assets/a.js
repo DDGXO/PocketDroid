@@ -1,0 +1,1 @@
+window.dariAset=7

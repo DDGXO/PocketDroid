@@ -1,0 +1,1 @@
+<sync-adapter xmlns:android="http://schemas.android.com/apk/res/android" android:contentAuthority="id.pocketdroid.suite.isi" android:accountType="id.pocketdroid.suite.rekening" android:supportsUploading="true" android:userVisible="false" />
