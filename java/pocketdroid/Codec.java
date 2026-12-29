@@ -364,7 +364,7 @@ public final class Codec implements Runnable {
             m.put("csd-0", ByteBuffer.wrap(opusHead(rate, ch)));
             out = m;
             if (calls) post(4, 0, m); else { Out n = new Out(); n.format = true; ready.add(n); }
-            Out cfg = new Out(); cfg.data = opusHead(rate, ch); cfg.size = cfg.data.length; cfg.flags = MediaCodec.BUFFER_FLAG_CODEC_CONFIG; add(cfg);
+            Out cfg = new Out(); cfg.data = opusConfig(rate, ch); cfg.size = cfg.data.length; cfg.flags = MediaCodec.BUFFER_FLAG_CODEC_CONFIG; add(cfg);
         }
         long buf = mem.allocateMemory((long) frame * ch * 2), pkt = mem.allocateMemory(4000);
         int have = 0; long at = 0;
@@ -403,6 +403,15 @@ public final class Codec implements Runnable {
                 }
             }
         } finally { mem.freeMemory(buf); mem.freeMemory(pkt); }
+    }
+    private static byte[] opusConfig(int rate, int ch) {
+        byte[] b = new byte[16 + 35];
+        System.arraycopy("AOPUSHDR".getBytes(java.nio.charset.StandardCharsets.US_ASCII), 0, b, 0, 8);
+        for (int k = 0; k < 8; k++) b[8 + k] = (byte) (35L >> 8 * k);
+        System.arraycopy(opusHead(rate, ch), 0, b, 16, 19);
+        long ns = 3840L * 1000000000L / rate;
+        for (int k = 0; k < 8; k++) { b[35 + k] = (byte) (ns >> 8 * k); b[43 + k] = (byte) (ns >> 8 * k); }
+        return b;
     }
     private static byte[] opusHead(int rate, int ch) {
         byte[] b = new byte[19];

@@ -277,7 +277,7 @@ public final class Bundles {
         tried.add(file);
         try {
             String to = unpack(f);
-            if (file.equals(wanted)) new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> Atm.get().leave("open " + to));
+            if (file.equals(wanted)) new android.os.Handler(pocketdroid.Sys.mainLooper()).post(() -> Atm.get().leave("open " + to));
             return Apps.load(new File(to));
         } catch (IOException e) { android.util.Log.w("pocketdroid", "not installed: " + file + ": " + e.getMessage()); Sys.host("toast 7000 " + tr("Not installed. {0}", plain(e))); return null; }
         // it was a copy for us, unless it is there for this run only

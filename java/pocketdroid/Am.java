@@ -199,7 +199,7 @@ public abstract class Am extends IActivityManager.Stub {
                     t.who = o instanceof Rec ? ((Rec) o).r.asBinder() : app.asBinder();
                     // one that never says that it is ready does not hold up the others for ever
                     Turn x = t;
-                    new Handler(Looper.getMainLooper()).postDelayed(() -> { synchronized (turns) { if (turns.peek() != x || x.n != n) return; x.n++; } step(x); }, 10000);
+                    new Handler(Sys.mainLooper()).postDelayed(() -> { synchronized (turns) { if (turns.peek() != x || x.n != n) return; x.n++; } step(x); }, 10000);
                     if (o instanceof Rec) app.scheduleRegisteredReceiver(((Rec) o).r, new Intent(t.i), t.code, t.data, t.ex, true, false, 0, PROC_TOP); else give((ResolveInfo) o, t.i, t.code, t.data, t.ex, true);
                     return;
                 }
@@ -366,7 +366,7 @@ public abstract class Am extends IActivityManager.Stub {
         synchronized (svcs) { for (java.util.Iterator<java.util.Map.Entry<ComponentName, Intent>> it = put.entrySet().iterator(); it.hasNext();) { java.util.Map.Entry<ComponentName, Intent> e = it.next(); if (e.getKey().getPackageName().equals(pkg)) { again.add(e.getValue()); it.remove(); } } }
         // not here: making this Application may be inside making one of those services,
         // and starting it again would wait for itself
-        new Handler(Looper.getMainLooper()).post(() -> { for (Intent i : again) startService(app, i, null, false, pkg, null, 0); });
+        new Handler(Sys.mainLooper()).post(() -> { for (Intent i : again) startService(app, i, null, false, pkg, null, 0); });
     }
     private void drop(Svc s, List<Say> l) {
         if (s.needed() || svcs.remove(s.n) == null) return;
@@ -424,7 +424,7 @@ public abstract class Am extends IActivityManager.Stub {
                 // the client hears it is connected on the main thread; onRebind must
                 // not overtake that, so it waits behind the main queue once
                 Svc ss = s; Bind bb = b;
-                new Handler(Looper.getMainLooper()).post(() -> { try { ask(ss, bb, true); } catch (RemoteException e) { } });
+                new Handler(Sys.mainLooper()).post(() -> { try { ask(ss, bb, true); } catch (RemoteException e) { } });
             } } }
             return 1;
         } catch (RemoteException e) { return 0; }

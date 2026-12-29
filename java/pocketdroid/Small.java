@@ -54,7 +54,7 @@ final class Small {
     /** It never gets too warm here. */
     public abstract static class Heat extends IThermalService.Stub {
         /** Whoever registers has a lock in his hand, so the app hears it a moment later. */
-        public boolean registerThermalStatusListener(IThermalStatusListener l) { new Handler(Looper.getMainLooper()).post(() -> { try { l.onStatusChange(PowerManager.THERMAL_STATUS_NONE); } catch (RemoteException e) { } }); return true; }
+        public boolean registerThermalStatusListener(IThermalStatusListener l) { new Handler(Sys.mainLooper()).post(() -> { try { l.onStatusChange(PowerManager.THERMAL_STATUS_NONE); } catch (RemoteException e) { } }); return true; }
         public boolean unregisterThermalStatusListener(IThermalStatusListener l) { return true; }
         public boolean registerThermalEventListener(IThermalEventListener l) { return true; }
         public boolean registerThermalEventListenerWithType(IThermalEventListener l, int type) { return true; }
@@ -69,7 +69,8 @@ final class Small {
             // Google services) may read the serial, as on a phone; it is the
             // same for this data folder every time, and another folder is
             // another device
-            if (GApps.core(pkg) || Pm.get().perm("android.permission.READ_PRIVILEGED_PHONE_STATE", pkg) == 0)
+            String caller = GApps.pkgForUid(Binder.getCallingUid());
+            if (GApps.core(pkg) || GApps.core(caller) || Pm.get().perm("android.permission.READ_PRIVILEGED_PHONE_STATE", pkg) == 0)
                 return "PD" + Sys.id("serial").substring(0, 14).toUpperCase(java.util.Locale.ROOT);
             android.content.pm.ApplicationInfo a = null;
             try { a = Pm.get().getApplicationInfo(pkg, 0, 0); } catch (Throwable e) { }

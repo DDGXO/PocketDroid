@@ -18,6 +18,7 @@ public final class Boot {
 
     /** @param arg path of the APK to run and maybe an intent for it, or "" for the home screen */
     public static void main(String arg) throws Throwable {
+        Sys.mainThread = Thread.currentThread(); Sys.main = Looper.getMainLooper();
         android.os.Environment.initForCurrentUser();
         dalvik.system.RuntimeHooks.setTimeZoneIdSupplier(() -> android.os.SystemProperties.get("persist.sys.timezone"));
         ActivityThread.initializeMainlineModules();
@@ -31,7 +32,7 @@ public final class Boot {
             // main thread ends the device. A background, binder or
             // app_process thread that falls over is logged and that thread
             // ends; the device and the app in front stay.
-            if (t != Looper.getMainLooper().getThread()) {
+            if (t != Sys.mainLooper().getThread()) {
                 try {
                     java.io.StringWriter all = new java.io.StringWriter();
                     e.printStackTrace(new java.io.PrintWriter(all, true));
@@ -161,7 +162,16 @@ public final class Boot {
             pf.set(bound, process);
             if (info != null) info.processName = process;
             if (a != null) inf.set(thread, a);
-            try { r.run(); } finally { pf.set(bound, was); if (info != null) info.processName = wasInfo; inf.set(thread, wasApp); }
+            ClassLoader wasCl = Thread.currentThread().getContextClassLoader();
+            if (a != null) Thread.currentThread().setContextClassLoader(a.getClassLoader());
+            // ActivityThread.currentProcessName() reads a static of its own, not
+            // mBoundApplication: an app that chooses its graph by process (Play's
+            // download and instant processes do) otherwise builds the main
+            // process's graph here and casts it to its own, which fails
+            java.lang.reflect.Field cpf = null, caf = null; Object wasCp = null, wasCa = null;
+            try { cpf = ActivityThread.class.getDeclaredField("sCurrentProcessName"); cpf.setAccessible(true); wasCp = cpf.get(null); cpf.set(null, process); } catch (Throwable e) { cpf = null; }
+            try { caf = ActivityThread.class.getDeclaredField("sCurrentApplicationPackageName"); caf.setAccessible(true); wasCa = caf.get(null); caf.set(null, pkg); } catch (Throwable e) { caf = null; }
+            try { r.run(); } finally { if (cpf != null) try { cpf.set(null, wasCp); } catch (Throwable e) { } if (caf != null) try { caf.set(null, wasCa); } catch (Throwable e) { } Thread.currentThread().setContextClassLoader(wasCl); pf.set(bound, was); if (info != null) info.processName = wasInfo; inf.set(thread, wasApp); }
         } catch (Throwable e) {
             // reflection failed before r ran, or r itself threw: never run it twice
             if (e instanceof RuntimeException) throw (RuntimeException) e;

@@ -216,7 +216,7 @@ fn write(vm: &mut Vm, a: A, bytes: &dyn Fn(&Vm) -> *const u8, n: usize, block: b
     Err(Trap::Block(Wait::Sleep))
 }
 fn rec_of(vm: &Vm, a: A) -> Option<Rc<RefCell<Recorder>>> {
-    let h = vm.get_field(a.r(0), "mNativeRecordInJavaObj");
+    let h = vm.get_field(a.r(0), "mNativeRecorderInJavaObj");
     if h == 0 { None } else { Some(unsafe { &*(h as usize as *const Rc<RefCell<Recorder>>) }.clone()) }
 }
 /// Take up to `size` bytes of recorded sound in the recorder's format.
@@ -373,13 +373,13 @@ pub fn register(n: &mut Nats) {
         if !(4000..=192_000).contains(&rate) || ![2, 3, 4].contains(&fmt) { return Ok(-2i32 as u32 as u64); }
         let r = Rc::new(RefCell::new(Recorder { rate: rate as u32, ch: ch as u32, fmt: fmt as u32, on: false, q: VecDeque::new(), part: 0., read: 0 }));
         vm.ext.fw.audio.recorders.push(r.clone());
-        vm.set_field(a.r(0), "mNativeRecordInJavaObj", crate::handle(r));
+        vm.set_field(a.r(0), "mNativeRecorderInJavaObj", crate::handle(r));
         let s = a.r(8);
         if s != 0 && vm.heap.bytes(s).len() >= 4 && vm.heap.bytes(s)[..4] == [0,0,0,0] { vm.heap.bytes(s)[0] = 1; }
         vm.log(4, "pocketdroid", &format!("AudioRecord: {rate} Hz, {ch} channel(s), format {fmt}, of what the device plays"));
         Ok(0)
     });
-    n.n("native_start", |vm, a| { if let Some(r) = rec_of(vm, a) { let mut r = r.borrow_mut(); r.on = true; r.q.clear(); r.part = 0.; advance(vm); } Ok(0) });
+    n.n("native_start", |vm, a| { if let Some(r) = rec_of(vm, a) { { let mut r = r.borrow_mut(); r.on = true; r.q.clear(); r.part = 0.; } advance(vm); } Ok(0) });
     n.n("native_stop", |vm, a| { if let Some(r) = rec_of(vm, a) { r.borrow_mut().on = false; } Ok(0) });
     n.n("native_release", |vm, a| { if let Some(r) = rec_of(vm, a) { r.borrow_mut().on = false; vm.ext.fw.audio.recorders.retain(|x| !Rc::ptr_eq(x, &r)); } Ok(0) });
     n.n("native_finalize", |_, _| Ok(0));

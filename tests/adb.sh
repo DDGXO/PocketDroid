@@ -179,7 +179,7 @@ like "forward to a socket nobody has" "^[0-9]*$" a forward tcp:0 localabstract:n
 like "root" "restarting adbd as root" a root
 like "unroot" "restarting adbd as non root" a unroot
 is "who a shell is" "2000 shell shell u:r:shell:s0" a shell 'echo $(id -u) $(whoami) $USER $(id -Z)'
-like "su" "/system/bin/sh: su: inaccessible or not found" a shell 'su -c id'
+like "su" "^uid=0\\(root\\)" a shell 'su -c id'
 like "stop needs root" "must be root" a shell stop
 is "setprop" "satu  dua" a shell "setprop debug.coba 'nol'; setprop debug.coba 'satu  dua'; setprop persist.log.coba tiga; getprop debug.coba"
 like "setprop of what never changes" "failed to set property" a shell setprop ro.product.model lain

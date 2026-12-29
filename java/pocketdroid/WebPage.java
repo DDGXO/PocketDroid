@@ -522,7 +522,7 @@ public abstract class WebPage implements WebViewProvider, WebViewProvider.ViewDe
         if (u == null || u.isEmpty() || u.equals("about:blank") && !s.many) return;
         if (s.many && cc != null) {
             WebView.WebViewTransport t = v.new WebViewTransport();
-            Message m = Message.obtain(new Handler(Looper.getMainLooper(), x -> { WebView w = ((WebView.WebViewTransport) x.obj).getWebView(); if (w != null) w.loadUrl(u); return true; }), 0, t);
+            Message m = Message.obtain(new Handler(Sys.mainLooper(), x -> { WebView w = ((WebView.WebViewTransport) x.obj).getWebView(); if (w != null) w.loadUrl(u); return true; }), 0, t);
             if (cc.onCreateWindow(v, false, hand, m)) return;
         }
         if (foreign(u)) { ask(u, true, false, hand, null, "GET", null); return; }
@@ -919,7 +919,7 @@ public abstract class WebPage implements WebViewProvider, WebViewProvider.ViewDe
     public void setWebChromeClient(WebChromeClient x) { cc = x; }
     public WebChromeClient getWebChromeClient() { return cc; }
     public void setDownloadListener(DownloadListener x) { down = x; }
-    public Looper getWebViewLooper() { return Looper.getMainLooper(); }
+    public Looper getWebViewLooper() { return Sys.mainLooper(); }
     public void insertVisualStateCallback(long id, WebView.VisualStateCallback r) { WebEngine.main.post(() -> r.onComplete(id)); }
     public void documentHasImages(Message m) { evaluateJavaScript("document.images.length", r -> { m.arg1 = r.equals("0") || r.equals("null") ? 0 : 1; m.sendToTarget(); }); }
     public void clearCache(boolean files) { if (ready) { say("Network.clearBrowserCache", null, null); } }

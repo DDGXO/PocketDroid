@@ -67,6 +67,10 @@ public abstract class Settings extends Binder implements IContentProvider {
     }
     /** An app may change what concerns the user if it was told so, and nothing of the system. */
     private static void may(String table, String pkg, String k) {
+        // DeviceConfig namespaces are written with WRITE_DEVICE_CONFIG (Google
+        // services has that, not WRITE_SECURE_SETTINGS), by the core caller
+        // whatever package name it borrowed
+        if (table.equals("config") && (GApps.core(pkg) || GApps.core(GApps.pkgForUid(Binder.getCallingUid())) || Pm.get().perm("android.permission.WRITE_DEVICE_CONFIG", pkg) == 0)) return;
         if (Binder.getCallingUid() < 10000 || Pm.get().perm("android.permission.WRITE_SECURE_SETTINGS", pkg) == 0 || Probe.may("android.permission.WRITE_SECURE_SETTINGS") || Pm.grants(pkg).contains("android.permission.WRITE_SECURE_SETTINGS")) return;
         if (!table.equals("system")) throw new SecurityException("Permission denial: writing to settings requires:android.permission.WRITE_SECURE_SETTINGS");
         int m = Ops.get().mode(AppOpsManager.OP_WRITE_SETTINGS, pkg);
@@ -82,7 +86,29 @@ public abstract class Settings extends Binder implements IContentProvider {
         if (method.startsWith("GET_")) b.putString("value", "secure".equals(table) && "android_id".equals(key) ? androidId(pkg) : get(table, key));
         else if (method.startsWith("PUT_")) { may(table, pkg, key); put(table, key, extras == null ? null : extras.getString("value")); }
         else if (method.startsWith("DELETE_")) { may(table, pkg, key); b.putInt("result_rows_deleted", get(table, key) == null ? 0 : 1); put(table, key, null); }
-        else if (method.equals("LIST_config")) b.putSerializable("value", new HashMap<String, String>());
+        else if (method.equals("LIST_config")) { HashMap<String, String> m = new HashMap<>(); String at = "config/" + key + "/"; synchronized (this) { for (Map.Entry<String, String> e : v.entrySet()) if (e.getKey().startsWith(at)) m.put(e.getKey().substring(at.length()), e.getValue()); } b.putSerializable("value", m); }
+        else if (method.equals("SET_ALL_config")) {
+            // DeviceConfig (Phenotype) writes a whole namespace at once and reads
+            // result_rows_deleted back; answering nothing made every write a
+            // BadConfigException and the flags never landed
+            may("config", pkg, key);
+            HashMap<String, String> m = extras == null ? null : (HashMap<String, String>) extras.getSerializable("value");
+            String at = "config/" + key + "/"; int n = 0;
+            synchronized (this) {
+                for (String k : new ArrayList<>(v.keySet())) if (k.startsWith(at) && (m == null || !m.containsKey(k.substring(at.length())))) { v.remove(k); n++; }
+                if (m != null) for (Map.Entry<String, String> e : m.entrySet()) if (!Objects.equals(v.put(at + e.getKey(), e.getValue()), e.getValue())) n++;
+                if (n > 0) save();
+            }
+            b.putInt("result_rows_deleted", Math.max(n, 1));
+            try { ((IContentService) Services.get("content")).notifyChange(new Uri[] { Uri.parse("content://settings/config/" + key) }, null, false, 0, 0, Build.VERSION.SDK_INT, "android"); } catch (RemoteException e) { }
+        }
+        else if (method.equals("RESET_config")) {
+            may("config", pkg, key);
+            String at = "config/" + key + "/"; int n = 0;
+            synchronized (this) { for (String k : new ArrayList<>(v.keySet())) if (k.startsWith(at)) { v.remove(k); n++; } if (n > 0) save(); }
+            b.putInt("result_rows_deleted", n);
+        }
+        else if (method.equals("REGISTER_MONITOR_CALLBACK_config")) { }
         else if (method.startsWith("LIST_")) b.putStringArrayList("result_settings_list", list(table));
         return b;
     }

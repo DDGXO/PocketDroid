@@ -259,7 +259,12 @@ async fn su(sh: &mut Sh, a: Vec<String>, fd: Fds) -> i32 {
     s.turn(target);
     if target == ROOT { s.set("HOME", "/"); }
     let run = async move {
-        if let Some(c) = cmd { if !rest.is_empty() { s.args = rest; } let r = s.eval(&c, fd).await; s.over.unwrap_or(r) }
+        if let Some(c) = cmd {
+            // `su -c id -u`: what follows the command belongs to it, as in
+            // Magisk's su; a shell would take it for $0 and run plain `id`
+            let c = if rest.is_empty() { c } else { format!("{c} {}", rest.iter().map(|x| if x.is_empty() || x.chars().any(|y| !(y.is_ascii_alphanumeric() || "-_./:=@%+,".contains(y))) { format!("'{}'", x.replace('\'', "'\\''")) } else { x.clone() }).collect::<Vec<_>>().join(" ")) };
+            let r = s.eval(&c, fd).await; s.over.unwrap_or(r)
+        }
         else if !rest.is_empty() { s.call(rest, fd).await }
         else { super::sh::program(&mut s, fd).await }
     };

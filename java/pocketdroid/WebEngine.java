@@ -25,7 +25,7 @@ final class WebEngine {
     private static int ids, count;
     private static final SparseArray<Done> waits = new SparseArray<>();
     static final SparseArray<WebPage> pages = new SparseArray<>();
-    static final Handler main = new Handler(Looper.getMainLooper());
+    static final Handler main = new Handler(Sys.mainLooper());
     private static File folder;
     static File folder() {
         if (folder != null) return folder;

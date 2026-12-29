@@ -165,7 +165,7 @@ public abstract class Wm extends IWindowManager.Stub {
     }
     void refocus() {
         hand();
-        if (web != null) new Handler(Looper.getMainLooper()).post(web);
+        if (web != null) new Handler(Sys.mainLooper()).post(web);
         Win best = null;
         for (Win w : sorted()) if (w.shown() && (w.a.flags & NF) == 0 && w.a.type != WindowManager.LayoutParams.TYPE_TOAST) { best = w; break; }
         if (best == focus) return;
@@ -176,7 +176,7 @@ public abstract class Wm extends IWindowManager.Stub {
         try {
             // (each of these may wait for the queue of that window, and somebody else may give the focus away meanwhile)
             if (old != null && focus != old && wins.contains(old)) old.client.windowFocusChanged(false, fingers);
-            if (best != null && focus == best) { best.client.windowFocusChanged(true, fingers); unaware = true; new Handler(Looper.getMainLooper()).post(() -> unaware = false); appearance(best); }
+            if (best != null && focus == best) { best.client.windowFocusChanged(true, fingers); unaware = true; new Handler(Sys.mainLooper()).post(() -> unaware = false); appearance(best); }
         } catch (RemoteException e) { }
         if (old != null && old.id != null) old.id.tell(false);
         if (best != null && best.id != null) best.id.tell(true);
@@ -199,7 +199,7 @@ public abstract class Wm extends IWindowManager.Stub {
         g.sc = s; g.cx = cx; g.cy = cy; g.data = data; g.x = x + w.frame.left; g.y = y + w.frame.top;
         // the finger belongs to what is dragged now. (The view may still be busy with the event that began it)
         Win t = touch;
-        { tell(-1); touch = null; long now = SystemClock.uptimeMillis(); new Handler(Looper.getMainLooper()).post(() -> { if (wins.contains(t)) motion(t, MotionEvent.ACTION_CANCEL, g.x, g.y, now, now); }); }
+        { tell(-1); touch = null; long now = SystemClock.uptimeMillis(); new Handler(Sys.mainLooper()).post(() -> { if (wins.contains(t)) motion(t, MotionEvent.ACTION_CANCEL, g.x, g.y, now, now); }); }
         drag = g;
         shadow(g);
         for (Win k : new ArrayList<>(wins)) if (k.shown() && k.in != null) { g.told.add(k); say(k, DragEvent.ACTION_DRAG_STARTED, g, false); }
@@ -228,7 +228,7 @@ public abstract class Wm extends IWindowManager.Stub {
         if (t == null) { dragged(false); return; }
         g.dropped = true;
         say(t, DragEvent.ACTION_DROP, g, false);
-        new Handler(Looper.getMainLooper()).postDelayed(() -> { if (drag == g) dragged(false); }, 5000);
+        new Handler(Sys.mainLooper()).postDelayed(() -> { if (drag == g) dragged(false); }, 5000);
     }
     void dragged(boolean ok) {
         Drag g = drag;
@@ -380,7 +380,7 @@ public abstract class Wm extends IWindowManager.Stub {
         }
         w.tox += dx; w.toy += dy;
         w.slow = v[4].equals("0") ? 12e6f : 45e6f;
-        if (w.hand == null) w.hand = new Handler(Looper.getMainLooper());
+        if (w.hand == null) w.hand = new Handler(Sys.mainLooper());
         w.hand.removeCallbacks(w.lift);
         if (!w.rolls) { w.wat = now; w.next(); }
     }
@@ -461,7 +461,7 @@ public abstract class Wm extends IWindowManager.Stub {
     private static final int SEEN = 50;
     private void key(int action, int key, long down, long time, int meta) {
         long[] h = held.get(key);
-        if (action == 1 && Setelan.playing && h != null && key != KeyEvent.KEYCODE_BACK && time - h[0] < SEEN) { new Handler(Looper.getMainLooper()).postDelayed(() -> key(1, key, down, h[0] + SEEN, meta), h[0] + SEEN - time); return; }
+        if (action == 1 && Setelan.playing && h != null && key != KeyEvent.KEYCODE_BACK && time - h[0] < SEEN) { new Handler(Sys.mainLooper()).postDelayed(() -> key(1, key, down, h[0] + SEEN, meta), h[0] + SEEN - time); return; }
         press(action, key, down, time, meta);
     }
     /** Keys wait for the window of the activity in front, as on a phone: one that has just begun has none yet, and what lies below must not get them. */
@@ -480,13 +480,13 @@ public abstract class Wm extends IWindowManager.Stub {
     private final Runnable turn = this::late;
     private void late() {
         while (!early.isEmpty()) {
-            if (coming() && SystemClock.uptimeMillis() < since + 5000) { new Handler(Looper.getMainLooper()).postDelayed(turn, 20); return; }
+            if (coming() && SystemClock.uptimeMillis() < since + 5000) { new Handler(Sys.mainLooper()).postDelayed(turn, 20); return; }
             early.poll().run();
         }
     }
     private void press(int action, int key, long down, long time, int meta) {
         if (early.isEmpty() && !coming()) { pressed(action, key, down, time, meta); return; }
-        if (early.isEmpty()) { since = SystemClock.uptimeMillis(); new Handler(Looper.getMainLooper()).postDelayed(turn, 20); }
+        if (early.isEmpty()) { since = SystemClock.uptimeMillis(); new Handler(Sys.mainLooper()).postDelayed(turn, 20); }
         early.add(() -> pressed(action, key, down, time, meta));
     }
     private void pressed(int action, int key, long down, long time, int meta) {
@@ -499,7 +499,7 @@ public abstract class Wm extends IWindowManager.Stub {
     }
     /** An event that somebody has made: a test. It goes where one from the machine would, as it is. Mode 0: nobody waits for what comes of it. */
     boolean inject(InputEvent e, int mode) {
-        Handler h = new Handler(Looper.getMainLooper());
+        Handler h = new Handler(Sys.mainLooper());
         if (h.getLooper().isCurrentThread()) return pass(e);
         if (mode == 0) { InputEvent c = e.copy(); h.post(() -> pass(c)); return true; }
         boolean[] r = { false };
@@ -537,7 +537,7 @@ public abstract class Wm extends IWindowManager.Stub {
     boolean fingers = true;
     public void setInTouchMode(boolean on) { fingers = on; }
     private boolean frozen;
-    public void freezeRotation(int r) { frozen = true; int k = r < 0 ? Sys.display()[4] : r; new Handler(Looper.getMainLooper()).post(() -> { user = k; Atm.get().follow(); }); }
+    public void freezeRotation(int r) { frozen = true; int k = r < 0 ? Sys.display()[4] : r; new Handler(Sys.mainLooper()).post(() -> { user = k; Atm.get().follow(); }); }
     public void thawRotation() { frozen = false; }
     public boolean isRotationFrozen() { return frozen; }
     /** Text typed on the host's keyboard. */
@@ -548,7 +548,7 @@ public abstract class Wm extends IWindowManager.Stub {
     }
 
     /** The host's input method works on this; "" when it has given up or begins. Its list of words opens beside the caret, so the host hears where that is. */
-    static void compose(String s) { Misc.Ime.compose(s); new Handler(Looper.getMainLooper()).post(Wm::caret); }
+    static void compose(String s) { Misc.Ime.compose(s); new Handler(Sys.mainLooper()).post(Wm::caret); }
     private static void caret() {
         Win w = get().focus;
         if (w == null) return;

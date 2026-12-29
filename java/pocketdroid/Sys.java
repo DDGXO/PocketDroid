@@ -5,6 +5,9 @@ import android.view.InputEvent;
 
 /** Doors into the runtime. */
 public final class Sys {
+    static android.os.Looper main;
+    static Thread mainThread;
+    static android.os.Looper mainLooper() { if (main == null) { android.os.Looper l = android.os.Looper.getMainLooper(); if (l != null && l.getThread() == mainThread) main = l; else if (android.os.Looper.myLooper() != null && Thread.currentThread() == mainThread) main = android.os.Looper.myLooper(); } return main != null ? main : android.os.Looper.getMainLooper(); }
     /** Instance of an abstract binder stub; methods nobody wrote answer with 0, null or an empty list. */
     public static native <T> T implement(Class<T> c);
     /** {rss KiB, pss KiB, java heap KiB, loaded classes} */
