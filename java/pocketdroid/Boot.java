@@ -166,7 +166,9 @@ public final class Boot {
             if (info != null) info.processName = process;
             if (a != null) inf.set(thread, a);
             ClassLoader wasCl = Thread.currentThread().getContextClassLoader();
-            if (a != null) Thread.currentThread().setContextClassLoader(a.getClassLoader());
+            // the class loader of its class, not a.getClassLoader(): before attach
+            // the Application has no base context yet and that call falls over
+            if (a != null) Thread.currentThread().setContextClassLoader(a.getClass().getClassLoader());
             // ActivityThread.currentProcessName() reads a static of its own, not
             // mBoundApplication: an app that chooses its graph by process (Play's
             // download and instant processes do) otherwise builds the main
@@ -244,6 +246,19 @@ public final class Boot {
      *  process of Play shares the main process's static graph and casts it to the
      *  Application class of its own process, which it is not. */
     private static final java.util.concurrent.ConcurrentHashMap<String, ClassLoader> processLoaders = new java.util.concurrent.ConcurrentHashMap<>();
+    /** The process this thread is wearing, as ActivityThread.currentProcessName() says it. */
+    static String currentProcess() {
+        // this framework's currentProcessName() reads mBoundApplication.processName,
+        // which asProcess wears; there is no sCurrentProcessName static in it
+        try {
+            java.lang.reflect.Field bf = ActivityThread.class.getDeclaredField("mBoundApplication"); bf.setAccessible(true);
+            Object bound = bf.get(thread);
+            java.lang.reflect.Field pf = bound.getClass().getDeclaredField("processName"); pf.setAccessible(true);
+            Object v = pf.get(bound); return v instanceof String ? (String) v : null;
+        } catch (Throwable e) { return null; }
+    }
+    /** Every other process that has been made here beside the app. */
+    static java.util.Set<String> processes() { return new java.util.HashSet<>(processApplications.keySet()); }
     static ClassLoader loader(String process, ClassLoader fallback) {
         ClassLoader l = process == null ? null : processLoaders.get(process);
         return l != null ? l : fallback;
@@ -347,8 +362,12 @@ public final class Boot {
                 final android.app.Application ready = made;
                 java.lang.reflect.Method attach = android.app.Application.class.getDeclaredMethod("attach", android.content.Context.class);
                 attach.setAccessible(true);
-                attach.invoke(ready, c);
-                o.invoke(c, ready);
+                // attachBaseContext runs inside attach, and an app that chooses
+                // its graph by process (Play) reads and caches its process name
+                // there: outside this process it caches the foreground name and
+                // its download/instant services then cast the main graph
+                android.content.Context cc = c;
+                asProcess(process, ready, () -> { try { attach.invoke(ready, cc); o.invoke(cc, ready); } catch (Throwable e) { throw new RuntimeException(e); } });
                 java.lang.reflect.Field l = ActivityThread.class.getDeclaredField("mAllApplications");
                 l.setAccessible(true);
                 ((java.util.ArrayList<android.app.Application>) l.get(thread)).add(made);
@@ -391,8 +410,15 @@ public final class Boot {
             Class<? extends android.app.Application> cls = android.app.Application.class;
             if (GApps.core(i.packageName) && i.className != null) try { cls = Class.forName(i.className, true, c.getClassLoader()).asSubclass(android.app.Application.class); } catch (Throwable e) { android.util.Log.w("pocketdroid", "application class of " + i.packageName, e); }
             android.app.Application a;
-            try { a = android.app.Instrumentation.newApplication(cls, c); }
-            catch (Throwable e) { android.util.Log.w("pocketdroid", "application of " + i.packageName + " beside another app", e); a = android.app.Instrumentation.newApplication(android.app.Application.class, c); }
+            // newApplication attaches, and attachBaseContext may read and cache
+            // the process name: it must already be this package's process
+            android.app.Application[] box = new android.app.Application[1];
+            Class<? extends android.app.Application> want = cls;
+            asProcess(i.processName, null, () -> {
+                try { box[0] = android.app.Instrumentation.newApplication(want, c); }
+                catch (Throwable e) { android.util.Log.w("pocketdroid", "application of " + i.packageName + " beside another app", e); try { box[0] = android.app.Instrumentation.newApplication(android.app.Application.class, c); } catch (Throwable y) { throw new RuntimeException(y); } }
+            });
+            a = box[0];
             o.invoke(c, a);
             // (this list also keeps `k`, which the thread itself holds only weakly)
             java.lang.reflect.Field l = ActivityThread.class.getDeclaredField("mAllApplications");

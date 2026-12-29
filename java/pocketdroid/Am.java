@@ -337,7 +337,8 @@ public abstract class Am extends IActivityManager.Stub {
                 : (Service) fac.getClass().getMethod("instantiateService", ClassLoader.class, String.class, Intent.class).invoke(fac, svcCl, s.name, null);
             java.lang.reflect.Method attach = Service.class.getDeclaredMethod("attach", android.content.Context.class, ActivityThread.class, String.class, IBinder.class, android.app.Application.class, Object.class);
             attach.setAccessible(true);
-            attach.invoke(svc, c, Boot.thread, s.name, v, a, this);
+            // attach may read the process name, as the Application's did
+            Boot.asProcess(s.processName, a, () -> { try { attach.invoke(svc, c, Boot.thread, s.name, v, a, this); } catch (Throwable e) { throw new RuntimeException(e); } });
             java.lang.reflect.Field f = ActivityThread.class.getDeclaredField("mServices");
             f.setAccessible(true);
             ((java.util.Map) f.get(Boot.thread)).put(v, svc);
@@ -634,8 +635,29 @@ public abstract class Am extends IActivityManager.Stub {
     public int checkPermissionWithToken(String p, int pid, int uid, IBinder t) { return checkPermission(p, pid, uid); }
     public int checkUriPermission(android.net.Uri u, int pid, int uid, int mode, int user, IBinder t) { return 0; }
     public void getMemoryInfo(ActivityManager.MemoryInfo m) { m.totalMem = android.os.Process.getTotalMemory(); m.availMem = android.os.Process.getFreeMemory(); m.threshold = 32 << 20; m.lowMemory = false; }
-    private ActivityManager.RunningAppProcessInfo proc() { ApplicationInfo a = Pm.get().app.applicationInfo; ActivityManager.RunningAppProcessInfo i = new ActivityManager.RunningAppProcessInfo(a.processName, android.os.Process.myPid(), new String[] { a.packageName }); i.uid = a.uid; i.importance = 100; i.processState = PROC_TOP; return i; }
-    public List<ActivityManager.RunningAppProcessInfo> getRunningAppProcesses() { return new ArrayList<>(Arrays.asList(proc())); }
+    private ActivityManager.RunningAppProcessInfo proc(String name, int pid) {
+        String pkg = name.split(":")[0];
+        ActivityManager.RunningAppProcessInfo i = new ActivityManager.RunningAppProcessInfo(name, pid, new String[] { pkg });
+        int uid = GApps.uid(pkg);
+        i.uid = uid > 0 ? uid : Pm.get().app.applicationInfo.uid;
+        i.importance = 100; i.processState = PROC_TOP; return i;
+    }
+    // One process wears the others in turn, so the list is those processes and
+    // the one being worn carries this pid: Play chooses its graph (main,
+    // download, instant, recovery) by the name it finds for its own pid here,
+    // and with only the foreground process listed its download service got the
+    // main graph and cast it to the download one.
+    public List<ActivityManager.RunningAppProcessInfo> getRunningAppProcesses() {
+        java.util.LinkedHashSet<String> names = new java.util.LinkedHashSet<>();
+        String worn = Boot.currentProcess();
+        if (worn != null) names.add(worn);
+        names.add(Pm.get().app.applicationInfo.processName);
+        names.addAll(Boot.processes());
+        ArrayList<ActivityManager.RunningAppProcessInfo> r = new ArrayList<>();
+        int pid = android.os.Process.myPid();
+        for (String n : names) r.add(proc(n, r.isEmpty() ? pid : pid + r.size()));
+        return r;
+    }
     public void getMyMemoryState(ActivityManager.RunningAppProcessInfo i) { i.pid = android.os.Process.myPid(); i.uid = Pm.get().app.applicationInfo.uid; i.importance = 100; i.lastTrimLevel = 0; }
     public Debug.MemoryInfo[] getProcessMemoryInfo(int[] pids) { Debug.MemoryInfo[] r = new Debug.MemoryInfo[pids.length]; for (int i = 0; i < r.length; i++) { r[i] = new Debug.MemoryInfo(); Debug.getMemoryInfo(r[i]); } return r; }
     public List<ActivityManager.RunningTaskInfo> getTasks(int max) { return Atm.get().getTasks(max); }
