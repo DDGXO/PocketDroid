@@ -77,8 +77,25 @@ public abstract class Am extends IActivityManager.Stub {
         try { marker.getParentFile().mkdirs(); new java.io.FileOutputStream(marker).close(); marker.setLastModified(System.currentTimeMillis()); } catch (Exception e) { }
         new Thread(() -> {
             try { Thread.sleep(800); } catch (InterruptedException e) { return; }
+            // Checkin first, the rest after it. On a phone the setup wizard has
+            // checked in before Play first runs; here there is no wizard, so
+            // without this Play's hygiene races checkin with android-id 0.
+            // (deviceSettings still answers 404 after checkin; that is the
+            // server refusing an unauthenticated device, not this race.)
+            String[] first = { GApps.GMS, GApps.GSF, "com.google.android.partnersetup", "com.google.android.configupdater", "com.google.android.onetimeinitializer" };
             for (String action : new String[] { Intent.ACTION_LOCKED_BOOT_COMPLETED, Intent.ACTION_BOOT_COMPLETED })
-                tell(new Intent(action).addFlags(Intent.FLAG_RECEIVER_INCLUDE_BACKGROUND));
+                for (String p : first) tell(new Intent(action).setPackage(p).addFlags(Intent.FLAG_RECEIVER_INCLUDE_BACKGROUND));
+            java.io.File token = new java.io.File("/data/user/0/" + GApps.GMS + "/files/checkin_id_token");
+            long till = System.currentTimeMillis() + 90_000L;
+            while (token.length() == 0 && System.currentTimeMillis() < till) {
+                try { Thread.sleep(500); } catch (InterruptedException e) { return; }
+            }
+            Log.i("pocketdroid", "boot core: checkin " + (token.length() > 0 ? "there" : "not there after 90 s") + ", telling the rest");
+            Apps.indexSystem();
+            java.util.HashSet<String> told = new java.util.HashSet<>(java.util.Arrays.asList(first));
+            for (String action : new String[] { Intent.ACTION_LOCKED_BOOT_COMPLETED, Intent.ACTION_BOOT_COMPLETED })
+                for (Apps.App a : Apps.list()) if (!told.contains(a.pkg))
+                    tell(new Intent(action).setPackage(a.pkg).addFlags(Intent.FLAG_RECEIVER_INCLUDE_BACKGROUND));
         }, "boot-core").start();
     }
 

@@ -59,7 +59,7 @@ public final class Misc {
             i.displayId = id; i.layerStack = id; i.type = id == 0 ? android.view.Display.TYPE_INTERNAL : android.view.Display.TYPE_VIRTUAL; i.name = id == 0 ? "PocketDroid" : "PocketDroid virtual"; i.uniqueId = "local:" + id; i.address = DisplayAddress.fromPhysicalDisplayId(0);
             i.flags = android.view.Display.FLAG_SECURE | android.view.Display.FLAG_SUPPORTS_PROTECTED_BUFFERS;
             i.logicalWidth = i.appWidth = d[0]; i.logicalHeight = i.appHeight = d[1]; i.smallestNominalAppWidth = i.smallestNominalAppHeight = Math.min(d[0], d[1]); i.largestNominalAppWidth = i.largestNominalAppHeight = Math.max(d[0], d[1]);
-            i.logicalDensityDpi = d[2]; i.physicalXDpi = i.physicalYDpi = d[2]; i.rotation = d[4]; i.state = android.view.Display.STATE_ON;
+            i.logicalDensityDpi = d[2]; i.physicalXDpi = i.physicalYDpi = d[2]; i.rotation = d[4]; i.state = Power.awake ? android.view.Display.STATE_ON : android.view.Display.STATE_OFF;
             i.modeId = i.defaultModeId = 1; i.supportedModes = new android.view.Display.Mode[] { new android.view.Display.Mode(1, d[d[4] & 1], d[1 - (d[4] & 1)], Setelan.hz()) };
             i.supportedColorModes = new int[] { 0 };
             i.appVsyncOffsetNanos = 1000000; i.presentationDeadlineNanos = 1000000000 / d[3];
@@ -102,7 +102,11 @@ public final class Misc {
         public Bundle getApplicationRestrictions(String p) { return new Bundle(); }
     }
     public abstract static class Power extends IPowerManager.Stub {
-        public boolean isInteractive() { return true; }
+        /** The screen is on, unless the power key (or an app) put it to sleep. */
+        static volatile boolean awake = true;
+        public boolean isInteractive() { return awake; }
+        public void goToSleep(long time, int reason, int flags) { Wm.power(false); }
+        public void wakeUp(long time, int reason, String details) { Wm.power(true); }
         public boolean isWakeLockLevelSupported(int l) { return true; }
         public PowerSaveState getPowerSaveState(int t) { return new PowerSaveState.Builder().setBatterySaverEnabled(false).setGlobalBatterySaverEnabled(false).build(); }
         public float getBrightnessConstraint(int c) { return c == 0 ? 0f : c == 1 ? 1f : 0.5f; }

@@ -115,8 +115,10 @@ public final class Boot {
         android.app.Application a = processApplications.get(i.processName);
         if (a == null) a = peek(i);
         if (a != null) return a;
-        // another process of this package is being made: that Application is the one there is
-        for (java.util.Map.Entry<String, android.app.Application> e : processApplications.entrySet()) if (e.getKey().startsWith(i.packageName)) return e.getValue();
+        // Another process of this package has its own Application and its own
+        // loader: handing that one to the main process (or the other way round)
+        // is the ClassCastException in Play's download/instant graph, where the
+        // singleton of one loader is cast to the graph class of the other.
         synchronized (applicationLocks.computeIfAbsent(i.packageName, k -> new Object())) { a = peek(i); return a != null ? a : applicationBeside(i); }
     }
     private static android.app.Application peek(android.content.pm.ApplicationInfo i) {
@@ -138,9 +140,10 @@ public final class Boot {
         String pkg = process.split(":")[0];
         int wasUid = GApps.core(pkg) ? Sys.caller(GApps.uid(pkg)) : -1;
         boolean held = false;
-        try { held = processLock.tryLock(15, java.util.concurrent.TimeUnit.SECONDS); }
+        try { held = processLock.tryLock(60, java.util.concurrent.TimeUnit.SECONDS); }
         catch (InterruptedException e) { Thread.currentThread().interrupt(); }
         if (!held) {
+            android.util.Log.w("pocketdroid", "process identity of " + process + " not had in 60 s; running with the foreground one");
             try { r.run(); } finally { if (wasUid >= 0) Sys.caller(wasUid); }
             return;
         }
@@ -209,7 +212,10 @@ public final class Boot {
             android.content.pm.ApplicationInfo info = (android.content.pm.ApplicationInfo) af.get(bound);
             java.lang.reflect.Field inf = ActivityThread.class.getDeclaredField("mInitialApplication");
             inf.setAccessible(true);
-            return new Object[] { pf.get(bound), info == null ? null : info.processName, inf.get(thread) };
+            Object cp = null, ca = null;
+            try { java.lang.reflect.Field f = ActivityThread.class.getDeclaredField("sCurrentProcessName"); f.setAccessible(true); cp = f.get(null); } catch (Throwable e) { }
+            try { java.lang.reflect.Field f = ActivityThread.class.getDeclaredField("sCurrentApplicationPackageName"); f.setAccessible(true); ca = f.get(null); } catch (Throwable e) { }
+            return new Object[] { pf.get(bound), info == null ? null : info.processName, inf.get(thread), cp, ca };
         } catch (Throwable e) { return null; }
     }
     private static void identity(Object[] was) {
@@ -227,6 +233,11 @@ public final class Boot {
             pf.set(bound, was[0]);
             if (info != null) info.processName = (String) was[1];
             inf.set(thread, was[2]);
+            // the statics too: whoever wore a process while this thread waited
+            // changed them, and code that chooses its graph by process name
+            // would otherwise build the other process's graph here
+            if (was.length > 3) try { java.lang.reflect.Field f = ActivityThread.class.getDeclaredField("sCurrentProcessName"); f.setAccessible(true); f.set(null, was[3]); } catch (Throwable e) { }
+            if (was.length > 4) try { java.lang.reflect.Field f = ActivityThread.class.getDeclaredField("sCurrentApplicationPackageName"); f.setAccessible(true); f.set(null, was[4]); } catch (Throwable e) { }
         } catch (Throwable e) { }
     }
     /** One class loader per other process of a package. Without it the download

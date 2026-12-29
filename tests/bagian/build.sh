@@ -5,6 +5,10 @@ set -e
 O=$(realpath -m "$1"); V=${2:-1}; cd "$(dirname "$0")/../.."; X=tests/bagian
 B=${BT:-${ALAT:-$HOME/pocketdroid-alat}/android-15}; F=${PF:-${ALAT:-$HOME/pocketdroid-alat}/android-11/android.jar}; K=${KEY:-${ALAT:-$HOME/pocketdroid-alat}/debug.keystore}; T=$(mktemp -d); trap 'rm -rf $T' EXIT
 unset JAVA_TOOL_OPTIONS _JAVA_OPTIONS
+ZIGPY=; for q in python3 $HOME/zig/bin/python ${ALAT:-$HOME/pocketdroid-alat}/../zig/bin/python; do $q -m ziglang version > /dev/null 2>&1 && ZIGPY=$q && break; done
+if ! command -v clang > /dev/null 2>&1 && [ -n "$ZIGPY" ]; then
+    clang() { za=(); for zx in "$@"; do case "$zx" in -fuse-ld=lld|-Wl,--unresolved-symbols=*) ;; --target=aarch64-linux-android*) za+=(--target=aarch64-linux-android) ;; *) za+=("$zx") ;; esac; done; $ZIGPY -m ziglang cc -mno-outline-atomics tests/outline-atomics.c "${za[@]}"; }
+fi
 sign() { $B/zipalign -f -p 4 $1 $T/al.apk && java -jar $B/lib/apksigner.jar sign --ks $K --ks-pass pass:android --out $2 $T/al.apk && rm -f $2.idsig; }
 dex() { mkdir -p $T/c$1 $T/d$1; javac -nowarn --release 8 -cp $F:$T/cbase -d $T/c$1 "${@:3}" 2>&1 | grep -A3 error: || true; java -cp $B/lib/d8.jar com.android.tools.r8.D8 --release --min-api 26 --lib $F --classpath $T/cbase --output $T/d$1 $(find $T/c$1 -name "*.class"); (cd $T/d$1 && zip -q $2 classes.dex); }
 man() { sed "s/android:versionCode=\"1\"/android:versionCode=\"$V\"/; s/android:versionName=\"1.0\"/android:versionName=\"$V.0\"/; s/SPLIT/$2/" $1 > $T/m.xml; echo $T/m.xml; }

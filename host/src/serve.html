@@ -2,10 +2,10 @@
 <html lang="[[en]]"><head><meta charset="utf-8"><title>PocketDroid</title><meta name="viewport" content="width=device-width">
 <style>
 *{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-content:center;justify-items:center;gap:12px;background:#0b2a6f;color:#fff;font:16px/1.5 system-ui,sans-serif}
-#p{background:#0a0f1c;border-radius:42px;padding:14px 14px 8px;box-shadow:0 0 0 2px #27375f,0 30px 60px -20px #040d26}
-canvas{display:block;height:min(calc(100vh - 150px),960px);object-fit:contain;border-radius:28px;touch-action:none;outline:0;background:#0b2a6f}
+#p{width:fit-content;background:#0a0f1c;border-radius:42px;padding:14px 14px 8px;box-shadow:0 0 0 2px #27375f,0 30px 60px -20px #040d26}
+canvas{display:block;width:calc(min(calc(100vh - 150px),960px) * var(--a,0.5625));max-width:calc(100vw - 48px);height:auto;object-fit:contain;border-radius:28px;touch-action:none;outline:0;background:#0b2a6f}
 canvas.lie{height:auto;width:min(calc(100vw - 48px),calc((100vh - 150px) * var(--a)),1280px)}canvas:fullscreen{width:100vw;height:100vh;border-radius:0;background:#000}
-#k{display:grid;grid-template-columns:repeat(5,1fr)}#k button{height:42px;font-size:14px;border:0;border-radius:12px;background:none;color:#dbe7ff;font:inherit;cursor:pointer}#k button:hover{background:#182443}
+#k{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));width:0;min-width:100%}#k button{height:42px;font-size:14px;border:0;border-radius:12px;background:none;color:#dbe7ff;font:inherit;cursor:pointer;min-width:0;padding:0 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}canvas.off{filter:brightness(0)}#k button:hover{background:#182443}
 #s select{margin-left:12px;padding:4px 8px;border:1px solid #3a5aa8;border-radius:8px;background:#12337d;color:#fff;font:inherit}#t{position:fixed;width:240px;padding:0;border:0;font-size:16px;opacity:0;pointer-events:none}#s{color:#cfe0fb}
 </style></head><body>
 <div id="p"><canvas id="c" tabindex="0"></canvas><input id="t" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="[[Keyboard]]"><div id="k"><button data-k="4">[[Back]]</button><button data-k="3">[[Home]]</button><button data-k="187">[[Recents]]</button><button data-k="82">[[Menu]]</button><button data-k="26">[[Power]]</button><button data-k="25">[[Volume]] -</button><button data-k="24">[[Volume]] +</button><button id="kb">[[Keyboard]]</button><button id="r">[[Rotate]]</button><button id="w">[[Full screen]]</button></div></div>
@@ -28,7 +28,7 @@ function open() {
   ws.onclose = () => { $('m').textContent = `[[Disconnected, trying again]]`; setTimeout(open, 400); };
   ws.addEventListener('message', e => { if (typeof e.data === 'string' && e.data.startsWith('url http') && confirm(`[[An app wants to open this page in the browser:]]\n\n` + e.data.slice(4, 304))) window.open(e.data.slice(4), '_blank', 'noopener'); });
   ws.onmessage = e => {
-    if (typeof e.data === 'string') { const [k, ...r] = e.data.split(' '), v = r.join(' '); if (k === 'mem') $('m').textContent = v; else if (k === 'fps') $('f').value = v; else if (k === 'language') location.reload(); else if (k === 'more') more && more(); else if (k === 'typing') { typing = v === '1'; half = false; $('t').value = last = ''; $('t').blur(); (typing ? $('t') : c).focus(); } else if (k === 'caret') place(v.split(' ').map(Number)); else if (k === 'keyboard' && v === '1') { $('t').value = last = ''; $('t').focus(); } else if (k === 'keyboard' && !typing) c.focus(); return; }
+    if (typeof e.data === 'string') { const [k, ...r] = e.data.split(' '), v = r.join(' '); if (k === 'mem') $('m').textContent = v; else if (k === 'fps') $('f').value = v; else if (k === 'language') location.reload(); else if (k === 'more') more && more(); else if (k === 'typing') { typing = v === '1'; half = false; $('t').value = last = ''; $('t').blur(); (typing ? $('t') : c).focus(); } else if (k === 'caret') place(v.split(' ').map(Number)); else if (k === 'power') c.classList.toggle('off', v !== '1'); else if (k === 'keyboard' && v === '1') { $('t').value = last = ''; $('t').focus(); } else if (k === 'keyboard' && !typing) c.focus(); return; }
     // u16 screen w, h, then x, y, w, h of the changed part; rows of runs (count, colour)
     if (!new Uint16Array(e.data, 0, 1)[0]) return hear(new Int16Array(e.data, 4));
     const h = new Uint16Array(e.data, 0, 6), d = new Uint32Array(e.data, 12), [W, H, x, y, w, n] = h;

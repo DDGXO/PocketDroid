@@ -652,7 +652,7 @@ final class Adb {
                 o.append("\n  Display: mDisplayId=0\n    init=").append(d[0]).append('x').append(d[1]).append(' ').append(d[2]).append("dpi cur=").append(d[0]).append('x').append(d[1]).append(" app=").append(d[0]).append('x').append(d[1]).append("\n  mCurrentFocus=").append(w.focus == null ? "null" : name(w.focus)).append("\n  mFocusedApp=").append(cur).append("\n  mCurrentRotation=ROTATION_").append(d[4] * 90).append("\n");
                 return 0;
             }
-            case "display": { int[] d = Sys.display(); o.append("DISPLAY MANAGER (dumpsys display)\n  mStableDisplaySize=Point(").append(d[0]).append(", ").append(d[1]).append(")\n  mDefaultViewport=DisplayViewport{valid=true, displayId=0, orientation=").append(d[4]).append(", deviceWidth=").append(d[0]).append(", deviceHeight=").append(d[1]).append("}\n  mBaseDisplayInfo=DisplayInfo{\"Built-in Screen\", real ").append(d[0]).append(" x ").append(d[1]).append(", density ").append(d[2]).append(", state ON}\n"); return 0; }
+            case "display": { int[] d = Sys.display(); o.append("DISPLAY MANAGER (dumpsys display)\n  mStableDisplaySize=Point(").append(d[0]).append(", ").append(d[1]).append(")\n  mDefaultViewport=DisplayViewport{valid=true, displayId=0, orientation=").append(d[4]).append(", deviceWidth=").append(d[0]).append(", deviceHeight=").append(d[1]).append("}\n  mBaseDisplayInfo=DisplayInfo{\"Built-in Screen\", real ").append(d[0]).append(" x ").append(d[1]).append(", density ").append(d[2]).append(", state ").append(Misc.Power.awake ? "ON" : "OFF").append("}\n"); return 0; }
             case "battery": { Intent b = Am.battery(); o.append("Current Battery Service state:\n  AC powered: false\n  USB powered: true\n  Wireless powered: false\n  status: ").append(b.getIntExtra("status", 0)).append("\n  health: ").append(b.getIntExtra("health", 0)).append("\n  present: true\n  level: ").append(b.getIntExtra("level", 0)).append("\n  scale: 100\n  voltage: ").append(b.getIntExtra("voltage", 0)).append("\n  temperature: ").append(b.getIntExtra("temperature", 0)).append("\n  technology: Li-ion\n"); return 0; }
             case "dbinfo": {
                 java.io.StringWriter b = new java.io.StringWriter();
@@ -662,7 +662,8 @@ final class Adb {
                 o.append("Applications Database Info:\n\n** Database info for pid ").append(android.os.Process.myPid()).append(" [").append(Pm.get().app.packageName).append("] **\n").append(b);
                 return 0;
             }
-            case "power": o.append("POWER MANAGER (dumpsys power)\n  mWakefulness=Awake\n  Display Power: state=ON\n"); return 0;
+            case "power": o.append("POWER MANAGER (dumpsys power)\n  mWakefulness=").append(Misc.Power.awake ? "Awake" : "Asleep").append("\n  Display Power: state=").append(Misc.Power.awake ? "ON" : "OFF").append('\n'); return 0;
+            case "audio": { Loud l = Loud.get(); o.append("AUDIO MANAGER (dumpsys audio)\n"); String[] names = { "VOICE_CALL", "SYSTEM", "RING", "MUSIC", "ALARM", "NOTIFICATION", "BLUETOOTH_SCO", "ENFORCED_AUDIBLE", "DTMF", "TTS", "ACCESSIBILITY", "ASSISTANT" }; for (int i = 0; i < names.length; i++) o.append("  - ").append(names[i]).append(":\n    StreamVolume: ").append(l.getStreamVolume(i)).append(" (max ").append(l.getStreamMaxVolume(i)).append(")\n"); return 0; }
             case "input": o.append("INPUT MANAGER (dumpsys input)\n  Input Reader State:\n    SurfaceOrientation: ").append(Sys.display()[4]).append('\n'); return 0;
             case "input_method": o.append("Current Input Method Manager state:\n  mInputShown=").append(Wm.get().imeHeight > 0).append('\n'); return 0;
             case "package": {

@@ -21,7 +21,13 @@ fi
 (cd $T/d && zip -q $T/a.apk classes*.dex)
 # native code, against the libc of the image
 L=${SYS:-$(dirname "$0")/../image}/system/lib64
-if [ -d $D/jni ] && which clang ld.lld > /dev/null && [ -f $L/libc.so ]; then
+# zig cc is the same clang with its own linker, for a computer without clang/lld
+ZIGPY=; for q in python3 $HOME/zig/bin/python ${ALAT:-$HOME/pocketdroid-alat}/../zig/bin/python; do $q -m ziglang version > /dev/null 2>&1 && ZIGPY=$q && break; done
+if ! { command -v clang > /dev/null && command -v ld.lld > /dev/null; } 2>&1 && [ -n "$ZIGPY" ]; then
+    clang() { za=(); for zx in "$@"; do case "$zx" in -fuse-ld=lld|-Wl,--unresolved-symbols=*) ;; --target=aarch64-linux-android*) za+=(--target=aarch64-linux-android) ;; *) za+=("$zx") ;; esac; done; $ZIGPY -m ziglang cc -mno-outline-atomics tests/outline-atomics.c "${za[@]}"; }
+    ld.lld() { $ZIGPY -m ziglang ld.lld "$@"; }
+fi
+if [ -d $D/jni ] && command -v clang > /dev/null && command -v ld.lld > /dev/null && [ -f $L/libc.so ]; then
     mkdir -p $T/n/lib/arm64-v8a
     for c in $D/jni/*.c; do n=$(sed -n "1s/^\/\/ needs: //p" $c); x=; case "$n" in *\ program) n=${n% program} x="-pie -Wl,-e,_start,--dynamic-linker=/system/bin/linker64";; esac; clang --target=aarch64-linux-android30 -O2 -fPIC ${x:--shared} -nostdlib -fuse-ld=lld ${n:+-Wl,--unresolved-symbols=ignore-all} -Wl,-soname,lib$(basename $c .c).so -o $T/n/lib/arm64-v8a/lib$(basename $c .c).so $c $L/${n:-libc.so}; done
     (cd $T/n && zip -q0 $T/a.apk lib/arm64-v8a/*.so)
