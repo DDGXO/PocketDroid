@@ -408,6 +408,9 @@ pub fn register(n: &mut Nats) {
             "language" => { crate::lang::speak(v); vm.ext.fw.cmds.push(s.clone()); }
             // the windows have their new size: show them
             "seen" => { let w = &mut vm.ext.fw.screen.wait; *w = (*w).min(1); }
+            // the screen is dark or lit: the compositor paints black while it
+            // is dark (window, page and screencap alike), and the host is told
+            "power" => { let on = v == "1"; { let sc = &mut vm.ext.fw.screen; if sc.on != on { sc.on = on; sc.damage = crate::gfx::geom::IRect::new(0, 0, sc.w, sc.h); } } super::view::rt_schedule(vm); vm.ext.fw.cmds.push(s.clone()); }
             _ => vm.ext.fw.cmds.push(s.clone()),
         }
         Ok(0)

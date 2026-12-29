@@ -228,6 +228,8 @@ fn look(vm: &mut Vm, vis: &[Vis], full: &IRect) -> (Vec<Item>, Vec<IRect>, bool)
 pub fn compose(vm: &mut Vm) -> bool {
     use super::ledger::{ticks, COPY, HAND, LOOK, PAINT};
     if vm.ext.fw.screen.wait != 0 { if vm.host.now() < vm.ext.fw.screen.wait { rt_schedule(vm); return false; } vm.ext.fw.screen.wait = 0; }
+    // asleep and nothing asked for: the picture stays black, apps draw on unseen
+    if !vm.ext.fw.screen.on && vm.ext.fw.screen.damage.empty() && !matches!(vm.ext.fw.screen.grab, Grab::Wanted) { return false; }
     let from = if vm.ext.fw.pulse.cost.is_some() { vm.host.spent() } else { 0 };
     let (start, mut inked) = (crate::gl::show::now(), 0);
     let began = ticks();
@@ -236,7 +238,7 @@ pub fn compose(vm: &mut Vm) -> bool {
     let (items, more, drawn) = look(vm, &vis, &full);
     let new = plan(&items, &full, &more, true);
     vm.ext.fw.ledger.add(LOOK, began);
-    if new.paint.is_empty() && new.copy.is_empty() { return false; }
+    if new.paint.is_empty() && new.copy.is_empty() && !matches!(vm.ext.fw.screen.grab, Grab::Wanted) { return false; }
     crate::gfx::again::turn();
     // all nodes say now that they are on this picture: whoever does not show it has to remember what is missing
     let all = new.paint.iter().chain(&new.copy).fold(IRect::default(), |a, r| a.union(r));
@@ -248,7 +250,7 @@ pub fn compose(vm: &mut Vm) -> bool {
         vm.ext.fw.screen.grab = Grab::Done(p);
     }
     // no window: an app is about to come or to go. What was there before looks better than nothing, but not for ever
-    if vis.is_empty() {
+    if vis.is_empty() && vm.ext.fw.screen.on {
         let now = vm.host.now();
         let s = &mut vm.ext.fw.screen;
         if s.empty == 0 { s.empty = now + 4_000_000_000; }
@@ -257,7 +259,7 @@ pub fn compose(vm: &mut Vm) -> bool {
     if !vm.host.ready() { let s = &mut vm.ext.fw.screen; s.damage = all; s.held = true; return false; }
     if drawn { vm.ext.fw.screen.above = None; }
     let from_card = ticks();
-    if straight(vm, &vis, &full) { vm.ext.fw.ledger.add(HAND, from_card); let sc = &mut vm.ext.fw.screen; sc.straight = true; sc.seq += 1; super::pulse::there(vm, from); return true; }
+    if vm.ext.fw.screen.on && straight(vm, &vis, &full) { vm.ext.fw.ledger.add(HAND, from_card); let sc = &mut vm.ext.fw.screen; sc.straight = true; sc.seq += 1; super::pulse::there(vm, from); return true; }
     // the host has not seen what went into its window by itself
     let known = !std::mem::take(&mut vm.ext.fw.screen.straight) && proof::how() != proof::How::Full;
     let fmt = vm.ext.fw.screen.fmt;
@@ -265,7 +267,7 @@ pub fn compose(vm: &mut Vm) -> bool {
     vm.host.hold(until);
     let size = |v: &[IRect]| v.iter().map(|r| r.w() as u64 * r.h() as u64).sum::<u64>();
     let moving = !new.copy.is_empty() || size(&new.paint) * 8 > size(&[full]);
-    let sheets = if fmt != Fmt::Rgba { None } else if proof::hosts() { vm.ext.fw.screen.proof.get_or_insert_with(Default::default).kept(full.w(), full.h(), moving) } else { vm.host.kept(full.w(), full.h(), moving) };
+    let sheets = if fmt != Fmt::Rgba || !vm.ext.fw.screen.on { None } else if proof::hosts() { vm.ext.fw.screen.proof.get_or_insert_with(Default::default).kept(full.w(), full.h(), moving) } else { vm.host.kept(full.w(), full.h(), moving) };
     if let Some(s) = sheets {
         // memory for parts that nobody needs now
         vm.ext.fw.screen.band = vec![];
@@ -374,7 +376,7 @@ fn straight(vm: &mut Vm, vis: &[Vis], full: &IRect) -> bool {
 /// it is there, and nobody waits for the main thread. False: that is for the compositor.
 pub fn at_once(vm: &mut Vm, s: &SurfRc) -> bool {
     let c = &vm.ext.fw.screen;
-    if !vm.ext.fw.game || !c.straight || !c.damage.empty() || c.wait != 0 || !matches!(c.grab, Grab::No) || !c.front.as_ref().is_some_and(|f| f.as_ptr() == Rc::as_ptr(s)) { return false; }
+    if !c.on || !vm.ext.fw.game || !c.straight || !c.damage.empty() || c.wait != 0 || !matches!(c.grab, Grab::No) || !c.front.as_ref().is_some_and(|f| f.as_ptr() == Rc::as_ptr(s)) { return false; }
     let Some(a) = c.above.clone() else { return false };
     let b = match &s.borrow().c { Content::Buf(b) => b.clone(), _ => return false };
     let Some(f) = b.gl.as_ref().and_then(|f| f.distant(true)) else { return false };
@@ -427,6 +429,12 @@ fn above(vm: &mut Vm, vis: &[Vis], full: &IRect) -> crate::gl::host::Above {
 fn hue(c: &[f32; 3], a: f32) -> u32 { let q = |v: f32| (v.clamp(0., 1.) * 255.) as u32; ((a.clamp(0., 1.) * 255. + 0.5) as u32) << 24 | q(c[0]) << 16 | q(c[1]) << 8 | q(c[2]) }
 /// Draw a part of the screen into memory that may hold anything.
 fn paint(vm: &mut Vm, vis: &[Vis], part: &IRect, px: *mut u8, stride: usize, fmt: Fmt) {
+    // asleep: black, whatever the apps draw. The window, the page and a
+    // screencap all come through here, so all of them are dark.
+    if !vm.ext.fw.screen.on {
+        for y in 0..part.h() as usize { let row = unsafe { std::slice::from_raw_parts_mut(px.add(y * stride), part.w() as usize * fmt.bpp()) }; row.fill(0); if fmt == Fmt::Rgba { for p in row.chunks_exact_mut(4) { p[3] = 255; } } }
+        return;
+    }
     let (w, h) = (vm.ext.fw.screen.w, vm.ext.fw.screen.h);
     // where the corner of the screen would be
     let p = px.wrapping_sub(part.t as usize * stride + part.l as usize * fmt.bpp());
@@ -586,7 +594,7 @@ fn together(vm: &mut Vm, parts: &[(&Sheet, IRect)], at: *mut u8, stride: usize, 
 fn ink(vm: &mut Vm, vis: &[Vis], parts: &[IRect], sheets: Option<&[&Sheet]>, at: *mut u8, stride: usize, fmt: Fmt, turned: bool) {
     let px = parts.iter().map(|r| r.w() as u64 * r.h() as u64).sum();
     let t0 = crate::gl::show::now();
-    let ns = if let Some(s) = sheets {
+    let ns = if let Some(s) = sheets.filter(|_| vm.ext.fw.screen.on) {
         let l: Vec<(&Sheet, IRect)> = s.iter().copied().zip(parts.iter().copied()).collect();
         let w = together(vm, &l, at, stride, fmt, turned);
         if strips() == Strips::Check { for r in parts { alike(vm, vis, r, at, stride, fmt, turned); } }

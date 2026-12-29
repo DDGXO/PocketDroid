@@ -86,11 +86,15 @@ public abstract class Am extends IActivityManager.Stub {
             for (String action : new String[] { Intent.ACTION_LOCKED_BOOT_COMPLETED, Intent.ACTION_BOOT_COMPLETED })
                 for (String p : first) tell(new Intent(action).setPackage(p).addFlags(Intent.FLAG_RECEIVER_INCLUDE_BACKGROUND));
             java.io.File token = new java.io.File("/data/user/0/" + GApps.GMS + "/files/checkin_id_token");
-            long till = System.currentTimeMillis() + 90_000L;
+            // GMS itself takes a minute to get to checkin on a fresh device,
+            // and checkin another half minute: 90 s gave up before it landed
+            // and told Play with android-id 0. A device that has checked in
+            // before has the token already and does not wait at all.
+            long till = System.currentTimeMillis() + 240_000L;
             while (token.length() == 0 && System.currentTimeMillis() < till) {
                 try { Thread.sleep(500); } catch (InterruptedException e) { return; }
             }
-            Log.i("pocketdroid", "boot core: checkin " + (token.length() > 0 ? "there" : "not there after 90 s") + ", telling the rest");
+            Log.i("pocketdroid", "boot core: checkin " + (token.length() > 0 ? "there" : "not there after 240 s") + ", telling the rest");
             Apps.indexSystem();
             java.util.HashSet<String> told = new java.util.HashSet<>(java.util.Arrays.asList(first));
             for (String action : new String[] { Intent.ACTION_LOCKED_BOOT_COMPLETED, Intent.ACTION_BOOT_COMPLETED })
@@ -278,6 +282,19 @@ public abstract class Am extends IActivityManager.Stub {
         // Making it can make another package's Application, which may start its own services: the svcs lock
         // must not be held here, or that thread waits for svcs while this one waits for the Application.
         try {
+            // Play before checkin has android-id 0 and its first hygiene
+            // (uploadDeviceConfig, selfUpdate) is refused for good; on a phone
+            // the setup wizard checked in before Play first ran. Until the
+            // checkin token is there, a service of Play that somebody else
+            // binds to is not made yet: the caller hears no, and the boot news
+            // after checkin starts Play with an id. Play in front is the
+            // user's own doing and is never held back.
+            if (GApps.PLAY.equals(s.packageName) && !GApps.PLAY.equals(Pm.get().app.packageName)
+                    && new java.io.File("/data/user/0/" + GApps.GMS + "/files/checkin_id_token").length() == 0) {
+                Log.i("pocketdroid", "service of Play waits for checkin: " + n.flattenToShortString());
+                synchronized (svcs) { svcs.remove(n); }
+                return null;
+            }
             if (!Boot.creating(s.packageName)) Boot.beside(s.applicationInfo);
             if (Pm.main(s.processName)) app.scheduleCreateService(v, s, compat(), PROC_TOP);
             else if (!createHere(v, s)) { synchronized (svcs) { svcs.remove(n); } return null; }

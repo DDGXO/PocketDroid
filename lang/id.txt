@@ -1027,5 +1027,17 @@ Terbaru
 Power
 Daya
 
+Power off
+Matikan daya
+
+Screenshot
+Tangkapan layar
+
+Screenshot saved
+Tangkapan layar tersimpan
+
+The screenshot could not be saved
+Tangkapan layar tidak bisa disimpan
+
 Volume
 Volume

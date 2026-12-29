@@ -64,6 +64,13 @@ This branch is a rooted device with Google services, for its owner's own use:
 - The filesystem is rooted: `su` gives uid 0, and `adb root` / `adb unroot` work.
 - The local image carries Google Play, Google Play services and Google Services Framework. That image contains Google APKs and is not published; do not redistribute it.
 - Several devices can run on one computer at once, each with its own data folder and its own ports (`--data`, `--serve`, `--adb`). One data folder is one device: starting a second process on the same folder is refused, because two writers would tear it.
+
+  Two devices, side by side:
+
+      ./pocketdroid --serve 8080 --adb 5555 --net --data storage-a
+      ./pocketdroid --serve 8081 --adb 5556 --net --data storage-b
+
+  The first is at http://localhost:8080 (`adb connect localhost:5555`), the second at http://localhost:8081 (`adb connect localhost:5556`). A third process on `storage-a` again, whatever ports it asks for, is refused at once: "PocketDroid is already running with the data folder storage-a. Give this one another folder (--data) and other ports (--serve, --adb), or close that one first."
 - It still says honestly that it is PocketDroid. Apps that insist on a certified phone may not run, and signing in to Google is not guaranteed.
 
 ## What works

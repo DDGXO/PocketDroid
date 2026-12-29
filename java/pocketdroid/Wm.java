@@ -300,7 +300,7 @@ public abstract class Wm extends IWindowManager.Stub {
         // `at` is in ns, `down` as an app is told
         long time = at / 1000000;
         if (key != 0) {
-            if (key == KeyEvent.KEYCODE_POWER) { if (action == KeyEvent.ACTION_UP) power(!Misc.Power.awake); return; }
+            if (key == KeyEvent.KEYCODE_POWER) { powerKey(action); return; }
             if (!Misc.Power.awake) return;
             int k = w.shortcut(action, key, meta); if (k != key) meta &= ~KeyEvent.META_META_MASK; if (k == KeyEvent.KEYCODE_HOME) home(action); else w.key(action, k, down, time, meta); return;
         }
@@ -429,8 +429,24 @@ public abstract class Wm extends IWindowManager.Stub {
     private static void home(int action) { if (action != 1) return; if (Pm.get().home()) Atm.get().home(); else Atm.get().leave("home"); }
     /** The power key: the screen goes dark (the page and the window are told),
      *  apps hear SCREEN_OFF/ON, and input other than power waits. */
+    private static boolean powerHeld, powerLong;
+    private static final Runnable powerMenu = () -> { powerLong = true; PowerMenu.open(); };
+    /** Short: the screen goes dark or lights. Held half a second while lit: the power menu. */
+    private static void powerKey(int action) {
+        Handler h = new Handler(Sys.mainLooper());
+        if (action == KeyEvent.ACTION_DOWN) {
+            if (powerHeld) return;
+            powerHeld = true; powerLong = false;
+            if (Misc.Power.awake) h.postDelayed(powerMenu, 500);
+        } else if (action == KeyEvent.ACTION_UP) {
+            h.removeCallbacks(powerMenu);
+            if (powerHeld && !powerLong) power(!Misc.Power.awake);
+            powerHeld = false; powerLong = false;
+        }
+    }
     static void power(boolean on) {
         if (Misc.Power.awake == on) return;
+        PowerMenu.shut();
         Misc.Power.awake = on;
         Sys.host("power " + (on ? 1 : 0));
         Am.get().tell(new Intent(on ? Intent.ACTION_SCREEN_ON : Intent.ACTION_SCREEN_OFF).addFlags(Intent.FLAG_RECEIVER_INCLUDE_BACKGROUND));
